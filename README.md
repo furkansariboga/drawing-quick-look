@@ -50,6 +50,8 @@ To update:
 brew upgrade --cask dxf-quick-look
 ```
 
+Open the app once after each upgrade too.
+
 To uninstall:
 
 ```bash
@@ -191,6 +193,7 @@ karantina işaretini bu uygulamadan kaldırır, bu yüzden Gatekeeper onu denetl
 Bunu istemiyorsanız zip dosyasını kullanın.
 
 - Güncelleme: `brew upgrade --cask dxf-quick-look`
+  Her güncellemeden sonra da uygulamayı bir kez açın.
 - Kaldırma: `brew uninstall --cask dxf-quick-look`
 
 Zip ile:
