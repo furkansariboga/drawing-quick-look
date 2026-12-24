@@ -29,15 +29,16 @@ Needs macOS 10.15 or later. One app runs on both Intel and Apple Silicon Macs.
 
 ### If you have DXF Quick Look 1.0.0
 
-Version 1.0.0 of this app was called DXF Quick Look. The new version does not
-replace it. While both are installed, macOS chooses one of them for each preview
-and thumbnail. Remove the old one before you install this one. If you installed it with Homebrew:
+Version 1.0.0 of this app was called DXF Quick Look. If it came from Homebrew,
+this one command installs the new app and also removes the old one:
 
 ```bash
-brew uninstall --cask dxf-quick-look
+brew install --cask furkansariboga/tap/drawing-quick-look
 ```
 
-If you used the zip, move **DXF Quick Look** from the Applications folder to the Trash.
+If you used the zip, first move **DXF Quick Look** from the Applications folder to
+the Trash. The new version does not replace it, and while both are installed, macOS
+chooses one of them for each preview and thumbnail.
 
 ### With Homebrew
 
@@ -187,16 +188,15 @@ resimler de oluşur.
 **Kurulum** (macOS 10.15 ve sonrası, Intel ve Apple Silicon için tek uygulama):
 
 **DXF Quick Look 1.0.0 kuruluysa:** Bu uygulamanın 1.0.0 sürümünün adı DXF Quick Look
-idi. Yeni sürüm onun yerine geçmez. İkisi birlikte kuruluyken her önizleme ve küçük
-resim için hangisinin çalışacağını macOS seçer. Yenisini kurmadan önce eskisini
-kaldırın. Homebrew ile kurduysanız:
+idi. Homebrew ile kurduysanız şu tek komut yenisini kurar, eskisini de kaldırır:
 
 ```bash
-brew uninstall --cask dxf-quick-look
+brew install --cask furkansariboga/tap/drawing-quick-look
 ```
 
-Zip ile kurduysanız **DXF Quick Look** uygulamasını Uygulamalar klasöründen Çöp
-Sepeti'ne taşıyın.
+Zip ile kurduysanız önce **DXF Quick Look** uygulamasını Uygulamalar klasöründen Çöp
+Sepeti'ne taşıyın. Yeni sürüm onun yerine geçmez. İkisi birlikte kuruluyken her
+önizleme ve küçük resim için hangisinin çalışacağını macOS seçer.
 
 Homebrew ile:
 
