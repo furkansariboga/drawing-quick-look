@@ -17,7 +17,7 @@ import sys
 import time
 
 host, path, output = sys.argv[1:]
-predicate = 'subsystem == "io.github.furkansariboga.DXFQuickLook"'
+predicate = 'subsystem == "io.github.furkansariboga.DrawingQuickLook"'
 start = time.strftime("%Y-%m-%d %H:%M:%S")
 result = subprocess.run([host, path, "9"], capture_output=True, text=True, timeout=60)
 print(result.stdout, end="")

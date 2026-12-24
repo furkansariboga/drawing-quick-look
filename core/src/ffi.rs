@@ -1,4 +1,4 @@
-//! The border to C: the interface in `include/dxf_core.h`. All `unsafe` code of the crate is here.
+//! The border to C: the interface in `include/drawing_core.h`. All `unsafe` code of the crate is here.
 //!
 //! Every function trusts its caller to follow the header: pointers are either
 //! null or valid, and handles are not used after they were freed.

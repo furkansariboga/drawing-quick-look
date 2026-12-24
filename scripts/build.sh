@@ -22,7 +22,7 @@ cmake --build build/release --parallel "${JOBS:-$(sysctl -n hw.ncpu)}"
 rm -rf dist
 scripts/package.sh build/release dist
 
-app="dist/DXF Quick Look.app"
+app="dist/Drawing Quick Look.app"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
-ditto -c -k --norsrc --noextattr --keepParent "$app" "dist/DXFQuickLook-$version.zip"
-(cd dist && shasum -a 256 "DXFQuickLook-$version.zip" | tee SHA256SUMS)
+ditto -c -k --norsrc --noextattr --keepParent "$app" "dist/DrawingQuickLook-$version.zip"
+(cd dist && shasum -a 256 "DrawingQuickLook-$version.zip" | tee SHA256SUMS)

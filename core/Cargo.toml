@@ -1,10 +1,10 @@
 [package]
-name = "dxf-core"
-version = "1.0.0"
+name = "drawing-core"
+version = "1.0.1"
 edition = "2021"
 rust-version = "1.87"
 license = "MIT"
-description = "Reads DXF drawings and does the camera math for DXF Quick Look"
+description = "Reads DXF drawings and does the camera math for Drawing Quick Look"
 publish = false
 
 [lib]

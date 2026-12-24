@@ -2,7 +2,7 @@
 //! must never panic, hang, or use memory without a limit.
 mod fixtures;
 
-use dxf_core::{load, load_bytes, raster, LoadOptions, Model, Result};
+use drawing_core::{load, load_bytes, raster, LoadOptions, Model, Result};
 use fixtures::{block, damage, draw, draw_with, entities, file, section, Random};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -154,13 +154,13 @@ fn an_outline_with_many_crossings() {
     assert!(start.elapsed().as_secs() < 6, "{:?}", start.elapsed());
 }
 
-/// Runs for DXF_FUZZ_SECONDS on the files in DXF_FUZZ_FILES, on 4 threads:
+/// Runs for DRAWING_FUZZ_SECONDS on the files in DRAWING_FUZZ_FILES, on 4 threads:
 /// cargo test --release --test hostile fuzz -- --ignored --nocapture
 #[test]
 #[ignore = "takes as long as you want"]
 fn fuzz() {
-    let folder = std::env::var("DXF_FUZZ_FILES").expect("DXF_FUZZ_FILES");
-    let seconds: u64 = std::env::var("DXF_FUZZ_SECONDS").map_or(60, |s| s.parse().unwrap());
+    let folder = std::env::var("DRAWING_FUZZ_FILES").expect("DRAWING_FUZZ_FILES");
+    let seconds: u64 = std::env::var("DRAWING_FUZZ_SECONDS").map_or(60, |s| s.parse().unwrap());
     let mut files: Vec<Vec<u8>> = std::fs::read_dir(folder)
         .unwrap()
         .map(|e| std::fs::read(e.unwrap().path()).unwrap())
@@ -192,7 +192,7 @@ fn fuzz() {
                             }
                         });
                         if result.is_err() || one.elapsed().as_secs() > 8 {
-                            let path = std::env::temp_dir().join(format!("dxf-fuzz-{t}-{rounds}.dxf"));
+                            let path = std::env::temp_dir().join(format!("drawing-fuzz-{t}-{rounds}.dxf"));
                             std::fs::write(&path, &data).unwrap();
                             panic!("{path:?} took {:?}", one.elapsed());
                         }

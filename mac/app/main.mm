@@ -4,7 +4,7 @@
 
 #import "DQLViewerView.h"
 
-static NSString *const kPreviewExtension = @"io.github.furkansariboga.DXFQuickLook.Preview";
+static NSString *const kPreviewExtension = @"io.github.furkansariboga.DrawingQuickLook.Preview";
 
 // Runs pluginkit, the only interface to the extension settings.
 static NSString *pluginkit(NSArray<NSString *> *arguments) {
@@ -101,7 +101,7 @@ static NSString *pluginkit(NSArray<NSString *> *arguments) {
         t.preferredMaxLayoutWidth = 440;
         return t;
     };
-    NSTextField *title = [NSTextField labelWithString:@"DXF Quick Look"];
+    NSTextField *title = [NSTextField labelWithString:@"Drawing Quick Look"];
     title.font = [NSFont boldSystemFontOfSize:20];
     _status = text(@"");
     NSTextField *help = text(@"Select a DXF file in Finder and press Space.\n\n"
@@ -124,7 +124,7 @@ static NSString *pluginkit(NSArray<NSString *> *arguments) {
                                              backing:NSBackingStoreBuffered
                                                defer:NO];
     _welcome.releasedWhenClosed = NO;
-    _welcome.title = @"DXF Quick Look";
+    _welcome.title = @"Drawing Quick Look";
     _welcome.contentView = stack;
     [_welcome setContentSize:stack.fittingSize];
     [_welcome center];
@@ -151,8 +151,8 @@ static NSString *pluginkit(NSArray<NSString *> *arguments) {
     NSString *text = @"Free and open source, under the MIT License.\n";
     NSMutableAttributedString *credits = [[NSMutableAttributedString alloc] initWithString:text attributes:style];
     NSMutableDictionary *link = [style mutableCopy];
-    link[NSLinkAttributeName] = [NSURL URLWithString:@"https://github.com/furkansariboga/dxf-quick-look"];
-    [credits appendAttributedString:[[NSAttributedString alloc] initWithString:@"github.com/furkansariboga/dxf-quick-look" attributes:link]];
+    link[NSLinkAttributeName] = [NSURL URLWithString:@"https://github.com/furkansariboga/drawing-quick-look"];
+    [credits appendAttributedString:[[NSAttributedString alloc] initWithString:@"github.com/furkansariboga/drawing-quick-look" attributes:link]];
     // The texts are in the app itself.
     link[NSLinkAttributeName] = [NSBundle.mainBundle URLForResource:@"NOTICES" withExtension:@"txt" subdirectory:@"Licenses"];
     if (link[NSLinkAttributeName]) {
@@ -178,12 +178,12 @@ static NSMenu *makeMenu(void) {
         item.submenu = [[NSMenu alloc] initWithTitle:title];
         return item.submenu;
     };
-    NSMenu *app = add(@"DXF Quick Look");
-    [app addItemWithTitle:@"About DXF Quick Look" action:@selector(showAbout:) keyEquivalent:@""];
+    NSMenu *app = add(@"Drawing Quick Look");
+    [app addItemWithTitle:@"About Drawing Quick Look" action:@selector(showAbout:) keyEquivalent:@""];
     [app addItemWithTitle:@"Quick Look Setup…" action:@selector(showWelcome:) keyEquivalent:@","];
     [app addItem:NSMenuItem.separatorItem];
-    [app addItemWithTitle:@"Hide DXF Quick Look" action:@selector(hide:) keyEquivalent:@"h"];
-    [app addItemWithTitle:@"Quit DXF Quick Look" action:@selector(terminate:) keyEquivalent:@"q"];
+    [app addItemWithTitle:@"Hide Drawing Quick Look" action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:@"Quit Drawing Quick Look" action:@selector(terminate:) keyEquivalent:@"q"];
     NSMenu *file = add(@"File");
     [file addItemWithTitle:@"Open…" action:@selector(openDocument:) keyEquivalent:@"o"];
     [file addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];

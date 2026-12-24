@@ -16,7 +16,7 @@
 }
 
 - (void)preparePreviewOfFileAtURL:(NSURL *)url completionHandler:(void (^)(NSError *))handler {
-    os_log_t log = os_log_create("io.github.furkansariboga.DXFQuickLook", "preview");
+    os_log_t log = os_log_create("io.github.furkansariboga.DrawingQuickLook", "preview");
     os_log(log, "Preparing a preview (.%{public}@)", url.pathExtension.lowercaseString);
     // Quick Look shows nothing until the handler runs. Wait a moment, so that
     // small files appear at once, but then let the spinner be seen.

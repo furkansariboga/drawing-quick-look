@@ -36,7 +36,7 @@ jobs:
       - run: scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: DXFQuickLook
+          name: DrawingQuickLook
           path: |
             dist/*.zip
             dist/SHA256SUMS
@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: DXFQuickLook
+          name: DrawingQuickLook
       - name: Create the release, unless it exists
         env:
           GH_TOKEN: ${{ github.token }}

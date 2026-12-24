@@ -98,7 +98,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, NSString *verte
         NSError *error = nil;
         if (!library) library = [device newLibraryWithSource:kShaders options:nil error:&error];
         if (!library) {
-            NSLog(@"DXF Quick Look: %@", error.localizedDescription);
+            NSLog(@"Drawing Quick Look: %@", error.localizedDescription);
             return nil;
         }
         [known setObject:library forKey:libraryKey];
@@ -110,7 +110,7 @@ static id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, NSString *verte
         d.sampleCount = DQLSampleCount;
         state = [device newRenderPipelineStateWithDescriptor:d error:&error];
         if (state) [known setObject:state forKey:key];
-        else NSLog(@"DXF Quick Look: %@", error.localizedDescription);
+        else NSLog(@"Drawing Quick Look: %@", error.localizedDescription);
         return state;
     }
 }

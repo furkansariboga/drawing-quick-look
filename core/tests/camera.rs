@@ -1,6 +1,6 @@
 mod fixtures;
 
-use dxf_core::camera::{Camera, StandardView};
+use drawing_core::camera::{Camera, StandardView};
 
 type Vec3 = [f64; 3];
 

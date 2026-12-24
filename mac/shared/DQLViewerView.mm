@@ -339,7 +339,7 @@
     _renderer.dark = _dark;
     [_renderer drawInPass:pass queue:_queue camera:s size:view.drawableSize scale:view.drawableSize.width / view.bounds.size.width present:drawable];
 #ifdef DQL_DIAGNOSTICS
-    os_log(os_log_create("io.github.furkansariboga.DXFQuickLook", "preview"), "Drew %d x %d pixels on the screen layer, occluded %d",
+    os_log(os_log_create("io.github.furkansariboga.DrawingQuickLook", "preview"), "Drew %d x %d pixels on the screen layer, occluded %d",
            (int)view.drawableSize.width, (int)view.drawableSize.height, !(self.window.occlusionState & NSWindowOcclusionStateVisible));
 #endif
 }
@@ -456,7 +456,7 @@
 // Quick Look forwards no synthetic events to an extension, so the test build
 // sends them itself, through its real window and the normal search for the view.
 - (void)testEvents {
-    static os_log_t log = os_log_create("io.github.furkansariboga.DXFQuickLook", "diagnostics");
+    static os_log_t log = os_log_create("io.github.furkansariboga.DrawingQuickLook", "diagnostics");
     NSWindow *window = self.window;
     NSPoint center = [self convertPoint:NSMakePoint(NSMidX(self.bounds), NSMidY(self.bounds)) toView:nil];
     void (^mouse)(NSEventType, int, NSEventModifierFlags) = ^(NSEventType type, int i, NSEventModifierFlags flags) {
@@ -498,7 +498,7 @@
 - (void)writeDiagnostics {
     static int count = 0;
     ++count;
-    static os_log_t log = os_log_create("io.github.furkansariboga.DXFQuickLook", "diagnostics");
+    static os_log_t log = os_log_create("io.github.furkansariboga.DrawingQuickLook", "diagnostics");
     NSData *state = [NSJSONSerialization dataWithJSONObject:self.cameraState options:0 error:nil];
     os_log(log, "state %d %{public}@", count, [[NSString alloc] initWithData:state encoding:NSUTF8StringEncoding]);
     NSImage *full = [self snapshot];

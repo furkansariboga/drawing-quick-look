@@ -1,17 +1,17 @@
 #!/bin/bash
 # Installs the app for the current user and activates its Quick Look extensions.
 #
-#   scripts/install.sh [path to "DXF Quick Look.app"]     default: the one in dist/
+#   scripts/install.sh [path to "Drawing Quick Look.app"]     default: the one in dist/
 set -euo pipefail
-source_app=${1:-"$(dirname "$0")/../dist/DXF Quick Look.app"}
-target="$HOME/Applications/DXF Quick Look.app"
-id=io.github.furkansariboga.DXFQuickLook
+source_app=${1:-"$(dirname "$0")/../dist/Drawing Quick Look.app"}
+target="$HOME/Applications/Drawing Quick Look.app"
+id=io.github.furkansariboga.DrawingQuickLook
 lsregister=${LSREGISTER:-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister}
 
 [[ "$(plutil -extract CFBundleIdentifier raw "$source_app/Contents/Info.plist" 2>/dev/null)" == "$id" ]] ||
-    { echo "This is not DXF Quick Look: $source_app" >&2; exit 1; }
+    { echo "This is not Drawing Quick Look: $source_app" >&2; exit 1; }
 codesign --verify --deep --strict "$source_app"  # macOS ignores the extensions otherwise
-pkill -x DXFQuickLook || true
+pkill -x DrawingQuickLook || true
 mkdir -p "$HOME/Applications"
 if [[ ! "$source_app" -ef "$target" ]]; then
     rm -rf "$target.new"

@@ -1,6 +1,6 @@
 # Third-party software
 
-DXF Quick Look itself is under the MIT License; see `LICENSE`. The app also
+Drawing Quick Look itself is under the MIT License; see `LICENSE`. The app also
 contains the software below. `scripts/make-notices.py` writes this file.
 
 Autodesk, AutoCAD and DXF are trademarks of Autodesk, Inc. The names are only used

@@ -1,7 +1,7 @@
 //! Small drawings, written as "code=value;code=value;…". In a value, ~ stands for a semicolon.
 #![allow(dead_code)] // every test file uses a part of this
 
-use dxf_core::{load_bytes, LoadOptions, Model, Result};
+use drawing_core::{load_bytes, LoadOptions, Model, Result};
 
 pub fn file(tags: &str) -> Vec<u8> {
     let mut out = String::new();

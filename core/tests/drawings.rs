@@ -1,8 +1,8 @@
 //! What each kind of object looks like.
 mod fixtures;
 
-use dxf_core::color::Paint;
-use dxf_core::{load_bytes, raster, Error, LoadOptions, Model, DOT};
+use drawing_core::color::Paint;
+use drawing_core::{load_bytes, raster, Error, LoadOptions, Model, DOT};
 use fixtures::{area, block, draw, draw_with, entities, file, length, lines, section};
 use std::f64::consts::PI;
 

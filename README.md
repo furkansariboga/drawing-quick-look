@@ -1,6 +1,6 @@
 <img src="docs/icon.png" width="128" alt="">
 
-# DXF Quick Look
+# Drawing Quick Look
 
 Select a DXF file in Finder, press Space, and look at the drawing. Zoom and move
 it with a mouse or a trackpad, and rotate it if it is 3D. Free and open source.
@@ -27,14 +27,26 @@ images. See [Limits](#limits).
 
 Needs macOS 10.15 or later. One app runs on both Intel and Apple Silicon Macs.
 
+### If you have DXF Quick Look 1.0.0
+
+Version 1.0.0 of this app was called DXF Quick Look. The new version does not
+replace it. While both are installed, macOS chooses one of them for each preview
+and thumbnail. Remove the old one before you install this one. If you installed it with Homebrew:
+
+```bash
+brew uninstall --cask dxf-quick-look
+```
+
+If you used the zip, move **DXF Quick Look** from the Applications folder to the Trash.
+
 ### With Homebrew
 
 ```bash
-brew install --cask furkansariboga/tap/dxf-quick-look
+brew install --cask furkansariboga/tap/drawing-quick-look
 ```
 
 ```bash
-open "/Applications/DXF Quick Look.app"
+open "/Applications/Drawing Quick Look.app"
 ```
 
 Open the app once, as above. This tells macOS about the Quick Look extension.
@@ -47,7 +59,7 @@ not check it. If you do not want this, use the zip.
 To update:
 
 ```bash
-brew upgrade --cask dxf-quick-look
+brew upgrade --cask drawing-quick-look
 ```
 
 Open the app once after each upgrade too.
@@ -55,13 +67,13 @@ Open the app once after each upgrade too.
 To uninstall:
 
 ```bash
-brew uninstall --cask dxf-quick-look
+brew uninstall --cask drawing-quick-look
 ```
 
 ### With the zip
 
-1. Download `DXFQuickLook-….zip` from the [releases](../../releases) and open it.
-2. Move **DXF Quick Look** to your Applications folder.
+1. Download `DrawingQuickLook-….zip` from the [releases](../../releases) and open it.
+2. Move **Drawing Quick Look** to your Applications folder.
 3. Open the app once. This tells macOS about the Quick Look extension.
 4. Select a DXF file in Finder and press Space.
 
@@ -70,7 +82,7 @@ refuses to open it, choose **Open Anyway** in System Settings > Privacy &
 Security, or run this in Terminal:
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/DXF Quick Look.app"
+xattr -dr com.apple.quarantine "/Applications/Drawing Quick Look.app"
 ```
 
 ## Controls
@@ -103,7 +115,7 @@ middle-drag or Shift-drag. A twist with two fingers turns the picture.
   mdls -name kMDItemContentType drawing.dxf
   ```
 
-  If DXF Quick Look does not know that type, please open an issue that names it.
+  If Drawing Quick Look does not know that type, please open an issue that names it.
 - Restart Quick Look:
 
   ```bash
@@ -156,7 +168,7 @@ Report problems in the [issues](../../issues), or write to furkansaribogaci@gmai
 
 [MIT](LICENSE). The app includes some Rust libraries. Their licenses are in
 [third_party/NOTICES.md](third_party/NOTICES.md), and in the app: choose
-**About DXF Quick Look**. `scripts/make-notices.py` writes that file.
+**About Drawing Quick Look**. `scripts/make-notices.py` writes that file.
 
 Autodesk, AutoCAD and DXF are trademarks of Autodesk, Inc. This project is not
 made, checked or supported by Autodesk. The names only say which files it reads.
@@ -174,14 +186,26 @@ resimler de oluşur.
 
 **Kurulum** (macOS 10.15 ve sonrası, Intel ve Apple Silicon için tek uygulama):
 
+**DXF Quick Look 1.0.0 kuruluysa:** Bu uygulamanın 1.0.0 sürümünün adı DXF Quick Look
+idi. Yeni sürüm onun yerine geçmez. İkisi birlikte kuruluyken her önizleme ve küçük
+resim için hangisinin çalışacağını macOS seçer. Yenisini kurmadan önce eskisini
+kaldırın. Homebrew ile kurduysanız:
+
+```bash
+brew uninstall --cask dxf-quick-look
+```
+
+Zip ile kurduysanız **DXF Quick Look** uygulamasını Uygulamalar klasöründen Çöp
+Sepeti'ne taşıyın.
+
 Homebrew ile:
 
 ```bash
-brew install --cask furkansariboga/tap/dxf-quick-look
+brew install --cask furkansariboga/tap/drawing-quick-look
 ```
 
 ```bash
-open "/Applications/DXF Quick Look.app"
+open "/Applications/Drawing Quick Look.app"
 ```
 
 Uygulamayı yukarıdaki gibi bir kez açın. macOS, Quick Look eklentisini böyle bulur.
@@ -192,14 +216,14 @@ Uygulama Apple tarafından onaylanmış (notarized) değildir.
 karantina işaretini bu uygulamadan kaldırır, bu yüzden Gatekeeper onu denetlemez.
 Bunu istemiyorsanız zip dosyasını kullanın.
 
-- Güncelleme: `brew upgrade --cask dxf-quick-look`
+- Güncelleme: `brew upgrade --cask drawing-quick-look`
   Her güncellemeden sonra da uygulamayı bir kez açın.
-- Kaldırma: `brew uninstall --cask dxf-quick-look`
+- Kaldırma: `brew uninstall --cask drawing-quick-look`
 
 Zip ile:
 
 1. [Sürümler](../../releases) sayfasından zip dosyasını indirip açın.
-2. **DXF Quick Look** uygulamasını Uygulamalar klasörüne taşıyın.
+2. **Drawing Quick Look** uygulamasını Uygulamalar klasörüne taşıyın.
 3. Uygulamayı bir kez açın. macOS izin vermezse Sistem Ayarları > Gizlilik ve
    Güvenlik bölümünde **Yine de Aç** seçeneğini kullanın.
 4. Finder'da bir DXF dosyası seçip boşluk tuşuna basın.

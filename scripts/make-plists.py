@@ -12,23 +12,23 @@ import sys
 DEVELOPER = 'Furkan "Asil" Sarıboğa'
 YEAR = 2026  # of this version
 
-ID = "io.github.furkansariboga.DXFQuickLook"
+ID = "io.github.furkansariboga.DrawingQuickLook"
 
 # The type identifiers that other apps are known or likely to declare for DXF
 # files. Quick Look compares identifiers literally, and macOS picks one of the
 # declarations. To find the one of a file: mdls -name kMDItemContentType <file>
-OWN_TYPE = "io.github.furkansariboga.dxf"
-OTHER_TYPES = ["com.autodesk.dxf", "com.autodesk.autocad.dxf", "com.autodesk.fusion360.dxf", "public.dxf", "com.adobe.dxf", "org.qcad.dxf", "org.librecad.dxf"]
+OWN_TYPE = "io.github.furkansariboga.drawing"
+OTHER_TYPES = ["io.github.furkansariboga.dxf", "com.autodesk.dxf", "com.autodesk.autocad.dxf", "com.autodesk.fusion360.dxf", "public.dxf", "com.adobe.dxf", "org.qcad.dxf", "org.librecad.dxf"]
 
 
 def common(name, identifier, version, kind):
     return {
         "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": "DXF Quick Look",
+        "CFBundleDisplayName": "Drawing Quick Look",
         "CFBundleExecutable": name,
         "CFBundleIdentifier": identifier,
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "DXF Quick Look",
+        "CFBundleName": "Drawing Quick Look",
         "CFBundlePackageType": kind,
         "CFBundleShortVersionString": version,
         "CFBundleSupportedPlatforms": ["MacOSX"],
@@ -51,7 +51,7 @@ def extension(name, version, point, principal, attributes):
 def main():
     version, output = sys.argv[1:]
     types = [OWN_TYPE] + OTHER_TYPES
-    app = common("DXFQuickLook", ID, version, "APPL")
+    app = common("DrawingQuickLook", ID, version, "APPL")
     app.update({
         "CFBundleIconFile": "AppIcon",
         "NSHumanReadableCopyright": f"© {YEAR} {DEVELOPER}",

@@ -11,19 +11,19 @@ output=$2
 identity=${SIGN_IDENTITY:--}
 
 # Put the bundle together, sign it from the inside out, and pack it.
-app="$output/DXF Quick Look.app"
+app="$output/Drawing Quick Look.app"
 rm -rf "$app"
 mkdir -p "$output"
-ditto --norsrc --noextattr "$build/DXFQuickLook.app" "$app"
+ditto --norsrc --noextattr "$build/DrawingQuickLook.app" "$app"
 mkdir -p "$app/Contents/Frameworks" "$app/Contents/PlugIns" "$app/Contents/Resources/Licenses"
 for extension in Preview Thumbnail; do
     ditto --norsrc --noextattr "$build/$extension.appex" "$app/Contents/PlugIns/$extension.appex"
 done
-ditto --norsrc --noextattr "$build/libDXFCore.dylib" "$app/Contents/Frameworks/libDXFCore.dylib"
+ditto --norsrc --noextattr "$build/libDrawingCore.dylib" "$app/Contents/Frameworks/libDrawingCore.dylib"
 cp LICENSE "$app/Contents/Resources/Licenses/LICENSE.txt"
 cp third_party/NOTICES.md "$app/Contents/Resources/Licenses/NOTICES.txt"
 # CMake adds its own directory to the search path for libraries.
-for binary in MacOS/DXFQuickLook PlugIns/{Preview,Thumbnail}.appex/Contents/MacOS/*; do
+for binary in MacOS/DrawingQuickLook PlugIns/{Preview,Thumbnail}.appex/Contents/MacOS/*; do
     for path in "$app"/Contents/$binary; do
         for arch in arm64 x86_64; do
             otool -arch $arch -l "$path" | sed -n '/LC_RPATH/,/^Load/ s/^ *path \(.*\) (offset [0-9]*)$/\1/p'

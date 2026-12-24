@@ -7,7 +7,7 @@ set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
-project(DXFQuickLook VERSION 1.0.0 LANGUAGES C CXX OBJCXX)
+project(DrawingQuickLook VERSION 1.0.1 LANGUAGES C CXX OBJCXX)
 
 option(DQL_DIAGNOSTICS "The preview extension logs what it shows. Only for tests." OFF)
 option(DQL_SELF_TEST "With DQL_DIAGNOSTICS: it also moves the drawing by itself." OFF)
@@ -35,7 +35,7 @@ foreach(arch ${CMAKE_OSX_ARCHITECTURES})
   if(arch STREQUAL arm64)
     set(minimum 11.0)
   endif()
-  set(slice ${CMAKE_BINARY_DIR}/cargo/${rust_arch}-apple-darwin/release/libdxf_core.a)
+  set(slice ${CMAKE_BINARY_DIR}/cargo/${rust_arch}-apple-darwin/release/libdrawing_core.a)
   list(APPEND slices ${slice})
   add_custom_command(
     OUTPUT ${slice}
@@ -44,15 +44,15 @@ foreach(arch ${CMAKE_OSX_ARCHITECTURES})
     DEPENDS ${rust_sources} core/Cargo.toml core/Cargo.lock scripts/build-core.sh
     VERBATIM)
 endforeach()
-set(core_library ${CMAKE_BINARY_DIR}/libdxf_core.a)
+set(core_library ${CMAKE_BINARY_DIR}/libdrawing_core.a)
 add_custom_command(OUTPUT ${core_library} COMMAND lipo -create ${slices} -output ${core_library} DEPENDS ${slices} VERBATIM)
 add_custom_target(core_build DEPENDS ${core_library})
 # The app and both extensions share this library.
 file(WRITE ${CMAKE_BINARY_DIR}/empty.c "")
-set(exports ${CMAKE_SOURCE_DIR}/core/include/dxf_core.exports)
+set(exports ${CMAKE_SOURCE_DIR}/core/include/drawing_core.exports)
 add_library(core SHARED ${CMAKE_BINARY_DIR}/empty.c)
 add_dependencies(core core_build)
-set_target_properties(core PROPERTIES OUTPUT_NAME DXFCore LINKER_LANGUAGE CXX INSTALL_NAME_DIR "@rpath" BUILD_WITH_INSTALL_NAME_DIR ON
+set_target_properties(core PROPERTIES OUTPUT_NAME DrawingCore LINKER_LANGUAGE CXX INSTALL_NAME_DIR "@rpath" BUILD_WITH_INSTALL_NAME_DIR ON
                       LINK_DEPENDS "${exports};${core_library}")
 target_include_directories(core PUBLIC core/include)
 target_link_libraries(core PRIVATE ${core_library})
@@ -84,10 +84,10 @@ add_extension(Thumbnail mac/thumbnail/ThumbnailProvider.mm "-framework QuickLook
 
 set(icon packaging/icon/AppIcon.icns)
 set_source_files_properties(${icon} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-add_executable(DXFQuickLook MACOSX_BUNDLE mac/app/main.mm ${icon})
-set_target_properties(DXFQuickLook PROPERTIES OUTPUT_NAME DXFQuickLook BUILD_RPATH "@executable_path/../Frameworks" MACOSX_BUNDLE_INFO_PLIST ${CMAKE_BINARY_DIR}/App-Info.plist)
-target_link_libraries(DXFQuickLook PRIVATE shared)
-target_link_options(DXFQuickLook PRIVATE LINKER:-dead_strip)
+add_executable(DrawingQuickLook MACOSX_BUNDLE mac/app/main.mm ${icon})
+set_target_properties(DrawingQuickLook PROPERTIES OUTPUT_NAME DrawingQuickLook BUILD_RPATH "@executable_path/../Frameworks" MACOSX_BUNDLE_INFO_PLIST ${CMAKE_BINARY_DIR}/App-Info.plist)
+target_link_libraries(DrawingQuickLook PRIVATE shared)
+target_link_options(DrawingQuickLook PRIVATE LINKER:-dead_strip)
 
 # Tests and tools
 enable_testing()

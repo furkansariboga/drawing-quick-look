@@ -18,15 +18,15 @@ export PATH="$work/bin:$PATH" LSREGISTER="$work/bin/lsregister"
 
 # No path of the build machine stays in the programs, not even one with a space.
 mkdir "$work/build"
-for part in DXFQuickLook.app Preview.appex Thumbnail.appex libDXFCore.dylib; do
+for part in DrawingQuickLook.app Preview.appex Thumbnail.appex libDrawingCore.dylib; do
     cp -Rc "$build/$part" "$work/build/$part"
 done
-install_name_tool -add_rpath "$work/some folder/lib" "$work/build/DXFQuickLook.app/Contents/MacOS/DXFQuickLook" 2>/dev/null
+install_name_tool -add_rpath "$work/some folder/lib" "$work/build/DrawingQuickLook.app/Contents/MacOS/DrawingQuickLook" 2>/dev/null
 "$scripts/package.sh" "$work/build" "$work/dist" >"$work/log" 2>&1 || { cat "$work/log"; fail "package.sh"; }
-app="$work/dist/DXF Quick Look.app"
+app="$work/dist/Drawing Quick Look.app"
 find "$app" -type f -perm +111 | while read -r program; do
     if otool -l "$program" | grep -A2 LC_RPATH | grep "path /"; then fail "rpath in $program"; fi
-    [[ "$(lipo -archs "$program")" == "$(lipo -archs "$build/libDXFCore.dylib")" ]] || fail "architectures of $program"
+    [[ "$(lipo -archs "$program")" == "$(lipo -archs "$build/libDrawingCore.dylib")" ]] || fail "architectures of $program"
 done
 
 # The app holds the license texts of everything that is linked in.
@@ -42,7 +42,7 @@ for text in "## The Rust standard library" "UNICODE LICENSE V3" "LLVM Exceptions
 done
 
 # Installing, also over itself.
-installed="$work/home/Applications/DXF Quick Look.app"
+installed="$work/home/Applications/Drawing Quick Look.app"
 HOME="$work/home" "$scripts/install.sh" "$app" >/dev/null || fail "install.sh"
 HOME="$work/home" "$scripts/install.sh" "$installed" >/dev/null || fail "install.sh with the installed app"
 codesign --verify --deep --strict "$installed" || fail "the installed app"

@@ -31,7 +31,7 @@ def block(text):
 
 
 out = ["# Third-party software\n",
-       "DXF Quick Look itself is under the MIT License; see `LICENSE`. The app also",
+       "Drawing Quick Look itself is under the MIT License; see `LICENSE`. The app also",
        "contains the software below. `scripts/make-notices.py` writes this file.\n",
        "Autodesk, AutoCAD and DXF are trademarks of Autodesk, Inc. The names are only used",
        "to say which files the app can read. Autodesk has no part in this project.\n",

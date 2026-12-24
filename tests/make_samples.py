@@ -108,7 +108,7 @@ LINETYPES = {"CENTER": [31.75, -6.35, 6.35, -6.35], "HIDDEN": [6.35, -3.175], "D
 
 
 def drawing(entities, blocks=(), layers=(), units=4, version="AC1027", page="ANSI_1254", linetype_scale=0.2):
-    tags = [(999, "Made by tests/make_samples.py of DXF Quick Look"), (0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, version),
+    tags = [(999, "Made by tests/make_samples.py of Drawing Quick Look"), (0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, version),
             (9, "$DWGCODEPAGE"), (3, page), (9, "$INSUNITS"), (70, units), (9, "$LTSCALE"), (40, linetype_scale),
             (9, "$DIMASZ"), (40, 3), (9, "$DIMTXT"), (40, 3), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES"),
             (0, "TABLE"), (2, "LTYPE"), (70, len(LINETYPES))]
