@@ -154,6 +154,88 @@ fn an_outline_with_many_crossings() {
     assert!(start.elapsed().as_secs() < 6, "{:?}", start.elapsed());
 }
 
+#[test]
+fn a_pattern_with_very_many_dashes() {
+    let dashes = "49=1;49=-1;".repeat(20_000);
+    let hatch = format!("0=HATCH;30=0;70=0;91=1;92=3;72=0;73=1;93=4;10=0;20=0;10=0.001;20=0;10=0.001;20=1000;10=0;20=1000;97=0;75=0;78=1;53=0;43=0;44=0;45=0;46=0.02;79=40000;{dashes}");
+    let start = Instant::now();
+    assert!(read(&entities(&hatch)).is_ok());
+    assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+}
+
+#[test]
+fn slow_areas_stop_in_time() {
+    let mut random = Random(77);
+    let corners: String = (0..3000).map(|_| format!("10={};20={};", random.below(10_000), random.below(10_000))).collect();
+    let b = block("S", &format!("0=HATCH;8=0;30=0;70=1;91=1;92=3;72=0;73=1;93=3000;{corners}97=0;75=0"));
+    let data = file(&(section("BLOCKS", &b) + &section("ENTITIES", "0=POINT;10=0;20=0;0=INSERT;8=0;2=S;10=0;20=0;70=1000;44=1") + "0=EOF"));
+    let start = Instant::now();
+    let options = LoadOptions { max_time: Duration::from_millis(500), ..LoadOptions::default() };
+    let _ = fixtures::check(load_bytes(&data, &options));
+    // One more area may take its 3 seconds.
+    assert!(start.elapsed().as_secs() < 6, "{:?}", start.elapsed());
+}
+
+#[test]
+fn areas_on_top_of_each_other() {
+    let b = block("S", "0=SOLID;8=0;10=0;20=0;11=100;21=0;12=0;22=100;13=100;23=100");
+    let data = file(&(section("BLOCKS", &b) + &section("ENTITIES", "0=INSERT;8=0;2=S;10=0;20=0;70=300;71=300;44=0.0001;45=0.0001") + "0=EOF"));
+    let m = read(&data).unwrap();
+    assert!(m.indices.len() < 3000 && m.note.contains("only a part"));
+}
+
+#[test]
+fn more_objects_than_can_be_shown() {
+    let options = LoadOptions { max_pieces: 1000, ..LoadOptions::default() };
+    let m = fixtures::check(load_bytes(&entities(&"0=POINT;10=1;20=1;".repeat(3000)), &options)).unwrap();
+    assert!(m.object_count <= 1001 && m.note.contains("only a part"), "{} {}", m.object_count, m.note);
+    let corners = "0=VERTEX;10=1;20=1;".repeat(3000);
+    let m = fixtures::check(load_bytes(&entities(&format!("0=POINT;10=0;20=0;0=POLYLINE;66=1;{corners}0=SEQEND")), &options)).unwrap();
+    assert!(m.note.contains("only a part"), "{}", m.note);
+}
+
+#[test]
+fn a_very_long_name() {
+    let name = "X".repeat(90_000);
+    let b = block(&name, "0=SEQEND") + &block("M", &format!("0=INSERT;2={name};10=0;20=0"));
+    let start = Instant::now();
+    let data = file(&(section("BLOCKS", &b) + &section("ENTITIES", "0=POINT;10=0;20=0;0=INSERT;2=M;10=0;20=0;70=300;71=300") + "0=EOF"));
+    assert!(read(&data).is_ok());
+    assert!(start.elapsed().as_secs() < 1, "{:?}", start.elapsed());
+}
+
+#[test]
+fn heavy_objects_that_draw_nothing() {
+    // Coordinates and corners that are left out, 100,000 times.
+    let far = "10=1e15;20=1e15;".repeat(20_000);
+    let faces = "90=3;90=70000;90=70001;90=70002;".repeat(5_000);
+    let objects = [
+        format!("0=LWPOLYLINE;8=0;{far}"),
+        format!("0=LEADER;8=0;{far}"),
+        format!("0=MESH;8=0;10=0;20=0;93=20000;{faces}"),
+        format!("0=MULTILEADER;8=0;300=C;302=L;304=N;{far}305=;303=;301="),
+        format!("0=SPLINE;8=0;71=3;{}", far.replace("10=", "11=").replace("20=", "21=")),
+        format!("0=MTEXT;8=0;10=0;20=0;40=1;1={}", " \\P".repeat(20_000)),
+    ];
+    let options = LoadOptions { max_time: Duration::from_millis(300), ..LoadOptions::default() };
+    for o in objects {
+        let b = block("S", &o);
+        let data = file(&(section("BLOCKS", &b) + &section("ENTITIES", "0=POINT;10=0;20=0;0=INSERT;8=0;2=S;10=0;20=0;41=10;42=10;70=1000;71=100;44=1;45=1") + "0=EOF"));
+        let start = Instant::now();
+        let _ = fixtures::check(load_bytes(&data, &options));
+        assert!(start.elapsed().as_secs() < 2, "{} took {:?}", &o[..12], start.elapsed());
+    }
+}
+
+#[test]
+fn many_dashes_do_not_push_out_other_lines() {
+    let tables = section("TABLES", "0=TABLE;2=LTYPE;0=LTYPE;2=D;49=0.5;49=-0.1;0=ENDTAB");
+    let line: String = (0..400).map(|y| format!("0=LINE;8=0;6=D;10=0;20={y};11=1000;21={y};")).collect();
+    let options = LoadOptions { max_pieces: 100_000, ..LoadOptions::default() };
+    let m = fixtures::check(load_bytes(&file(&(tables + &section("ENTITIES", &line) + "0=EOF")), &options)).unwrap();
+    assert_eq!((m.size[1], &m.note[..]), (399.0, ""));
+}
+
 /// Runs for DRAWING_FUZZ_SECONDS on the files in DRAWING_FUZZ_FILES, on 4 threads:
 /// cargo test --release --test hostile fuzz -- --ignored --nocapture
 #[test]

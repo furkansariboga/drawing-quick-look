@@ -14,6 +14,8 @@ const MAX_DEPTH: usize = 24;
 /// Objects, including repeated ones that draw nothing.
 const MAX_VISITS: usize = 30_000_000;
 const MAX_DASHES_PER_PATH: f64 = 5_000.0;
+/// How often areas may cover the whole drawing.
+const MAX_OVERDRAW: f64 = 300.0;
 /// Meshes with more faces show only the edges between faces that differ in direction.
 const MAX_FACES_WITH_ALL_EDGES: usize = 2_000;
 
@@ -156,8 +158,8 @@ impl<'d> Drawer<'d> {
         if self.cancelled {
             return Err(Error::Cancelled);
         }
-        let note = self.note();
         if self.is_empty() {
+            let note = self.note();
             let text = if note.is_empty() { "This drawing is empty.".into() } else { format!("There is nothing to show in this drawing. {note}") };
             return Err(Error::Message(text.into()));
         }
@@ -189,7 +191,11 @@ impl<'d> Drawer<'d> {
             }
         }
         let is_3d = size[2] > size[0].max(size[1]) * 1e-4;
-        let [faces, fills, texts] = std::mem::take(&mut self.indices);
+        self.limit_overdraw(size);
+        let [mut faces, mut fills, texts] = std::mem::take(&mut self.indices);
+        if !is_3d && fills.is_empty() && texts.is_empty() && self.segments.is_empty() && self.edges.is_empty() {
+            std::mem::swap(&mut faces, &mut fills); // there is nothing else to see
+        }
         let mut indices = if is_3d { faces } else { vec![] };
         let face_count = indices.len();
         let mut edges = std::mem::take(&mut self.edges);
@@ -209,6 +215,7 @@ impl<'d> Drawer<'d> {
         for v in &mut self.vertices {
             v.position = moved(v.position);
         }
+        let note = self.note();
         Ok(Model {
             segments: self.segments,
             vertices: self.vertices,
@@ -224,6 +231,31 @@ impl<'d> Drawer<'d> {
             layer_count: self.document.layers.len(),
             note,
         })
+    }
+
+    /// Thousands of areas on top of each other would keep the graphics chip busy for minutes.
+    fn limit_overdraw(&mut self, size: Vec3) {
+        let whole = (size[0] * size[1]).max(size[1] * size[2]).max(size[2] * size[0]);
+        if !(whole > 0.0) {
+            return;
+        }
+        let mut left = whole * MAX_OVERDRAW;
+        for list in &mut self.indices {
+            let position = |i: u32| self.vertices[i as usize].position.map(f64::from);
+            let mut keep = 0;
+            for t in list.chunks_exact(3) {
+                let a = position(t[0]);
+                left -= geom::length(cross(add(position(t[1]), a, -1.0), add(position(t[2]), a, -1.0))) / 2.0;
+                if left < 0.0 {
+                    break;
+                }
+                keep += 3;
+            }
+            if keep < list.len() {
+                list.truncate(keep);
+                self.too_large = true;
+            }
+        }
     }
 
     fn note(&self) -> String {
@@ -253,18 +285,21 @@ impl<'d> Drawer<'d> {
     fn stop(&mut self) -> bool {
         self.visits += 1;
         if self.visits.is_multiple_of(1024) {
-            if (self.options.cancelled)() {
-                self.cancelled = true;
-                self.stopped = true;
-            }
-            if self.start.elapsed() > self.options.max_time || self.visits > MAX_VISITS {
-                self.stopped = true;
-            }
+            self.check_time();
         }
         if self.pieces() >= self.options.max_pieces {
             self.too_large = true;
         }
         self.stopped || self.too_large
+    }
+    fn check_time(&mut self) {
+        if (self.options.cancelled)() {
+            self.cancelled = true;
+            self.stopped = true;
+        }
+        if self.start.elapsed() > self.options.max_time || self.visits > MAX_VISITS {
+            self.stopped = true;
+        }
     }
     fn pieces(&self) -> usize {
         self.segments.len() + self.edges.len() + self.indices.iter().map(Vec::len).sum::<usize>() / 3
@@ -355,7 +390,9 @@ impl<'d> Drawer<'d> {
         let period = look.dashes.iter().map(|d| d.abs()).sum::<f64>() * look.dash_scale;
         let length: f64 = points.windows(2).map(|w| distance(w[0], w[1])).sum();
         // Like other programs: no gaps in what is shorter than one period.
-        let dashed = period > 0.0 && length > period && length / period * (look.dashes.len() as f64) < MAX_DASHES_PER_PATH;
+        let dashed = period > 0.0 && length > period && length / period * (look.dashes.len() as f64) < MAX_DASHES_PER_PATH
+            // Rather all lines without gaps than only a part of them.
+            && self.segments.len() < self.options.max_pieces / 2;
         if !dashed || look.dashes.iter().all(|d| *d >= 0.0) {
             for w in points.windows(2) {
                 self.segment(w[0], w[1], look.line);
@@ -449,6 +486,22 @@ impl<'d> Drawer<'d> {
             return;
         }
         let Some(look) = self.look(e, c) else { return };
+        // One of these can take as long as thousands of others.
+        let heavy = match &e.kind {
+            Kind::Hatch(_) | Kind::Mesh(_) | Kind::MultiLeader(_) => true,
+            Kind::Leader(p, _) => p.vertices.len() > 1000,
+            Kind::MText(t) => t.content.len() > 1000,
+            Kind::Text(t) => t.content.len() > 1000,
+            Kind::Spline(s) => s.control.len().max(s.fit.len()) > 1000,
+            Kind::Path(p) => p.vertices.len() > 1000,
+            _ => false,
+        };
+        if heavy {
+            self.check_time();
+            if self.stopped {
+                return;
+            }
+        }
         let world = c.transform;
         let object = world.then_inside(&Transform::object(e.normal));
         let mut points = std::mem::take(&mut self.points);
@@ -495,6 +548,7 @@ impl<'d> Drawer<'d> {
                     self.block(block, world.then_inside(&inner), e, c, &look);
                 }
             }
+            Kind::Unresolved(_) => {} // there are none left
             Kind::Hatch(h) => self.hatch(h, &object, &look),
             Kind::Face(face) => {
                 let (corners, hidden, flat, thickness) = **face;
@@ -596,7 +650,23 @@ impl<'d> Drawer<'d> {
             geom::through(&s.fit, closed, self.detail, out);
             return true;
         }
-        false
+        // Without usable knots, the control points still give the shape.
+        let mut control = s.control.clone();
+        let mut weights = s.weights.clone();
+        let degree = s.degree;
+        if control.len() <= degree {
+            return false;
+        }
+        let n = control.len() + if s.closed { degree } else { 0 };
+        let knots: Vec<f64> = if s.closed {
+            control.extend_from_within(..degree);
+            weights.resize(s.control.len(), 1.0);
+            weights.extend_from_within(..degree);
+            (0..=n + degree).map(|i| i as f64).collect()
+        } else {
+            (0..=n + degree).map(|i| i.clamp(degree, n) as f64).collect()
+        };
+        Nurbs { degree, knots: &knots, points: &control, weights: &weights }.flatten(self.detail, out)
     }
 
     fn path(&mut self, path: &Path, t: &Transform, look: &Look, points: &mut Vec<Vec3>) {
@@ -653,9 +723,8 @@ impl<'d> Drawer<'d> {
             let end = after.map_or(own, |s| joint(s, own));
             let corners = [add(p.0, start, p.2), add(p.1, end, p.3), add(p.1, end, -p.3), add(p.0, start, -p.2)].map(|c| t.point(c));
             self.polygon(&corners, Layer::Fill, look.line);
-            if p.2 == 0.0 || p.3 == 0.0 {
-                self.segment(t.point(p.0), t.point(p.1), look.line);
-            }
+            // From far away, only this line is wide enough to be seen.
+            self.segment(t.point(p.0), t.point(p.1), look.line);
         }
     }
 
@@ -712,6 +781,7 @@ impl<'d> Drawer<'d> {
             attachment: 8,
             line_spacing: 1.0,
             style: "STANDARD".into(),
+            columns: None,
         };
         self.mtext(&text, [0.0, 0.0, 1.0], t, look);
     }
@@ -785,6 +855,13 @@ impl<'d> Drawer<'d> {
         if contours.is_empty() {
             return;
         }
+        let corners = contours.iter().map(Vec::len).sum::<usize>();
+        if matches!(h.style, 1 | 2) && corners.saturating_mul(contours.len()) < 20_000_000 {
+            let depth = |a: &Vec<[f64; 2]>| contours.iter().filter(|b| !std::ptr::eq(a, *b) && fill::is_inside(a, b)).count() as i64;
+            let keep: Vec<bool> = contours.iter().map(|c| depth(c) <= 2 - h.style).collect();
+            let mut keep = keep.into_iter();
+            contours.retain(|_| keep.next() == Some(true));
+        }
         let place = |p: [f64; 2]| t.point([p[0], p[1], h.elevation]);
         if h.solid || h.gradient.is_some() || h.pattern.is_empty() {
             let color = match h.gradient {
@@ -799,6 +876,7 @@ impl<'d> Drawer<'d> {
         }
         let mut lines = vec![];
         for line in h.pattern.iter().take(64) {
+            self.check_time();
             if self.stop() {
                 return;
             }
@@ -837,7 +915,7 @@ impl<'d> Drawer<'d> {
         let (format, _) = self.style(&text.style);
         let format = Format { width: text.width, oblique: text.oblique.clamp(-80.0, 80.0), ..format };
         let items = text::plain(text.content.trim_end(), format);
-        let paragraphs = Paragraphs { height: text.height, width: 0.0, attachment: 0, spacing: 1.0 };
+        let paragraphs = Paragraphs { height: text.height, width: 0.0, attachment: 0, spacing: 1.0, columns: None };
         let laid = lay_out(&items, &mut self.glyphs, &paragraphs);
         let (w, h) = (laid.width, text.height);
         let [across, up] = text.align;
@@ -888,7 +966,7 @@ impl<'d> Drawer<'d> {
         let (format, width) = self.style(&text.style);
         let items = text::formatted(&text.content, Format { width, ..format }, text.height);
         let attachment = if (1..=9).contains(&text.attachment) { text.attachment } else { 1 };
-        let paragraphs = Paragraphs { height: text.height, width: text.width.max(0.0), attachment, spacing: text.line_spacing };
+        let paragraphs = Paragraphs { height: text.height, width: text.width.max(0.0), attachment, spacing: text.line_spacing, columns: text.columns.as_ref() };
         let laid = lay_out(&items, &mut self.glyphs, &paragraphs);
         let z = unit(normal).unwrap_or([0.0, 0.0, 1.0]);
         let x = unit(add(text.direction, z, -dot(text.direction, z))).unwrap_or(Transform::object(z).x);

@@ -11,7 +11,8 @@ typedef NS_ENUM(NSInteger, DQLTool) { DQLToolRotate, DQLToolMove, DQLToolZoom };
 // Loads in the background and shows a spinner, or a message if it fails.
 // `completion` runs on the main thread, and not at all after a newer load.
 - (void)loadURL:(NSURL *)url completion:(nullable void (^)(NSError *_Nullable error))completion;
-- (void)cancel;
+// YES when a file was still being loaded.
+- (BOOL)cancel;
 
 @property(nonatomic) DQLTool tool;
 // The colors of the drawing. By default, they follow the appearance of the view.

@@ -7,7 +7,7 @@ set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
-project(DrawingQuickLook VERSION 1.0.1 LANGUAGES C CXX OBJCXX)
+project(DrawingQuickLook VERSION 1.0.2 LANGUAGES C CXX OBJCXX)
 
 option(DQL_DIAGNOSTICS "The preview extension logs what it shows. Only for tests." OFF)
 option(DQL_SELF_TEST "With DQL_DIAGNOSTICS: it also moves the drawing by itself." OFF)

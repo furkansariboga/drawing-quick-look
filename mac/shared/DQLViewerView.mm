@@ -272,9 +272,11 @@
 
 #pragma mark Loading
 
-- (void)cancel {
-    if (_stop) *_stop = true;
+- (BOOL)cancel {
+    if (!_stop) return NO;
+    *_stop = true;
     _stop = nullptr;
+    return YES;
 }
 
 - (void)loadURL:(NSURL *)url completion:(void (^)(NSError *))completion {
@@ -300,6 +302,7 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             DQLViewerView *view = weakSelf;
             if (!view || *stop) return;
+            view->_stop = nullptr;
             [view->_spinner stopAnimation:nil];
             if (renderer) [view showDrawing:drawing renderer:renderer];
             else view->_message.stringValue = error.localizedDescription;

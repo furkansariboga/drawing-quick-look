@@ -89,8 +89,18 @@ pub fn triangulate(contours: &[Vec<Point>], overlaps: bool) -> Option<Triangles>
     Some(Triangles { vertices, indices: out.indices })
 }
 
+/// Whether every corner of `a` is inside of `b`.
+pub fn is_inside(a: &[Point], b: &[Point]) -> bool {
+    a.iter().all(|p| {
+        let crosses = |(q, r): (&Point, &Point)| (q[1] > p[1]) != (r[1] > p[1]) && p[0] < q[0] + (r[0] - q[0]) * (p[1] - q[1]) / (r[1] - q[1]);
+        b.iter().zip(b.iter().cycle().skip(1)).filter(|e| crosses(*e)).count() % 2 == 1
+    })
+}
+
 const MAX_CROSSINGS: f64 = 100_000.0;
 const MAX_DASHES: f64 = 100_000.0;
+/// Real patterns have a handful.
+const MAX_DASHES_PER_PERIOD: usize = 64;
 
 /// Cuts the lines of a pattern at the contours.
 pub fn pattern(contours: &[Vec<Point>], line: &PatternLine, out: &mut Vec<(Point, Point)>) {
@@ -124,7 +134,7 @@ pub fn pattern(contours: &[Vec<Point>], line: &PatternLine, out: &mut Vec<(Point
     crossings.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let period: f64 = line.dashes.iter().map(|d| d.abs()).sum();
     let total: f64 = crossings.chunks_exact(2).map(|w| w[1].1 - w[0].1).sum();
-    let dashed = period > 0.0 && total / period * (line.dashes.len() as f64) < MAX_DASHES;
+    let dashed = period > 0.0 && line.dashes.len() <= MAX_DASHES_PER_PERIOD && total / period * (line.dashes.len() as f64) < MAX_DASHES;
     for pair in crossings.chunks_exact(2) {
         let (row, from, to) = (pair[0].0, pair[0].1, pair[1].1);
         if pair[1].0 != row {

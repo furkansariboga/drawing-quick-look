@@ -90,8 +90,9 @@ impl<'a> Tags<'a> {
     fn line(&mut self) -> Option<&'a [u8]> {
         let rest = self.data.get(self.at..).filter(|r| !r.is_empty())?;
         let end = rest.iter().position(|&b| b == b'\n' || b == b'\r').unwrap_or(rest.len());
-        let crlf = rest[end..].starts_with(b"\r\n");
-        self.at += end + if crlf { 2 } else { 1 };
+        let ending = &rest[end..];
+        // The first one is in files that were converted for Windows twice.
+        self.at += end + if ending.starts_with(b"\r\r\n") { 3 } else if ending.starts_with(b"\r\n") { 2 } else { 1 };
         Some(&rest[..end])
     }
 
@@ -185,7 +186,7 @@ mod tests {
 
     #[test]
     fn line_ends_and_comments() {
-        for text in ["999\nhi\n  0\nLINE\n 10\n1.5\n", "  0\r\nLINE\r\n\r\n 10\r\n1.5", "0\rLINE\r10\r1,5\r"] {
+        for text in ["999\nhi\n  0\nLINE\n 10\n1.5\n", "  0\r\nLINE\r\n\r\n 10\r\n1.5", "0\rLINE\r10\r1,5\r", "0\r\r\nLINE\r\r\n10\r\r\n1.5\r\r\n"] {
             let mut t = Tags::new(text.as_bytes());
             assert!(t.next().unwrap().is(0, "line"));
             assert_eq!(t.next().unwrap().number(), Some(1.5));

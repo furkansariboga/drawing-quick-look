@@ -13,12 +13,13 @@ pub enum CodePage {
 }
 
 impl CodePage {
-    /// `$DWGCODEPAGE`, such as "ANSI_1254". Files since 2007 (AC1021) use UTF-8.
+    /// `$DWGCODEPAGE`, such as "ANSI_1254". Files since 2007 (AC1021) use UTF-8, which
+    /// `decode` tries first. Some programs write the code page into those files too.
     pub fn new(name: &str, version: &str) -> CodePage {
-        if version >= "AC1021" && version.starts_with("AC") {
+        let digits: String = name.chars().filter(char::is_ascii_digit).collect();
+        if digits.is_empty() && version >= "AC1021" && version.starts_with("AC") {
             return CodePage::Known(UTF_8);
         }
-        let digits: String = name.chars().filter(char::is_ascii_digit).collect();
         let label = match &digits[..] {
             "437" => return CodePage::Dos(dos::CP437),
             "850" => return CodePage::Dos(dos::CP850),
@@ -44,7 +45,12 @@ impl CodePage {
     }
 
     pub fn decode(self, bytes: &[u8]) -> String {
-        let bytes = &bytes[..bytes.len().min(MAX_TEXT)];
+        let mut end = bytes.len().min(MAX_TEXT);
+        // Don't cut a UTF-8 character apart.
+        while end < bytes.len() && end + 4 > MAX_TEXT && bytes[end] & 0xC0 == 0x80 {
+            end -= 1;
+        }
+        let bytes = &bytes[..end];
         // Many programs write UTF-8 whatever the header says. Text of another
         // code page is almost never valid UTF-8 by accident.
         if let Ok(text) = std::str::from_utf8(bytes) {
@@ -170,6 +176,8 @@ impl Format {
 pub enum Item {
     Char(char, Format),
     Break,
+    /// The rest starts in the next column, if there are any.
+    NextColumn,
     /// A fraction or a tolerance: above, below, and whether there is a line between.
     Stack(String, String, bool, Format),
     /// For the paragraph: 'l', 'c', 'r' or 'j'
@@ -318,7 +326,8 @@ pub fn formatted(text: &str, format: Format, height: f64) -> Vec<Item> {
                     continue;
                 }
                 match code {
-                    'P' | 'N' | 'X' => out.push(Item::Break),
+                    'P' | 'X' => out.push(Item::Break),
+                    'N' => out.push(Item::NextColumn),
                     '~' => out.push(Item::Char('\u{a0}', now)),
                     'L' => now.underline = true,
                     'l' => now.underline = false,
@@ -348,7 +357,7 @@ mod tests {
             .iter()
             .map(|i| match i {
                 Item::Char(c, _) => c.to_string(),
-                Item::Break => "\n".into(),
+                Item::Break | Item::NextColumn => "\n".into(),
                 Item::Stack(a, b, line, _) => format!("[{a}{}{b}]", if *line { "/" } else { " " }),
                 Item::Align(a) => format!("<{a}>"),
             })
@@ -362,6 +371,9 @@ mod tests {
         assert_eq!(CodePage::new("dos857", "AC1009").decode(b"\x98\xa6\x9a\x9e\x99\x80\x8d\xa7\x81\x9f\x94\x87"), word);
         assert_eq!(CodePage::new("ANSI_1252", "AC1009").decode(word.as_bytes()), word);
         assert_eq!(CodePage::new("ANSI_1254", "AC1032").decode(word.as_bytes()), word);
+        assert_eq!(CodePage::new("ANSI_1254", "AC1032").decode(b"\xdd\xfe"), "İş");
+        let long = "a".repeat(MAX_TEXT - 1) + "ş";
+        assert_eq!(CodePage::new("ANSI_1252", "AC1032").decode(long.as_bytes()), long[..MAX_TEXT - 1]);
         assert_eq!(letters(&plain(r"\U+0130\U+015F", format())), "İş");
     }
 

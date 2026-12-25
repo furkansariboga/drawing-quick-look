@@ -1,6 +1,7 @@
 //! A DXF file as objects: header, tables, blocks and entities.
 
 use crate::geom::{Vec3, MAX_DEGREE};
+use crate::layout::Columns;
 use crate::model::{LoadOptions, Result};
 use crate::tags::{Tag, Tags};
 use crate::text::{CodePage, Font};
@@ -75,6 +76,7 @@ pub struct MText {
     pub attachment: i64,
     pub line_spacing: f64,
     pub style: String,
+    pub columns: Option<Columns>,
 }
 
 pub struct Insert {
@@ -108,6 +110,9 @@ pub struct PatternLine {
 #[derive(Default)]
 pub struct Hatch {
     pub elevation: f64,
+    /// Areas inside of others: 0 every second one is a hole, 1 only the
+    /// outermost ring is filled, 2 there are no holes.
+    pub style: i64,
     pub solid: bool,
     pub loops: Vec<Vec<Edge>>,
     pub pattern: Vec<PatternLine>,
@@ -128,6 +133,9 @@ pub enum Kind {
     Insert(Box<Insert>),
     /// A block whose content is in world coordinates already.
     Picture(Box<(String, Vec3)>),
+    /// The same, and what to use without the block, which can come later in the
+    /// file. Replaced when everything is read.
+    Unresolved(Box<(String, Vec3, Parsed, &'static str)>),
     Hatch(Box<Hatch>),
     /// Corners in drawing order, edges that are not visible, and whether it is a
     /// flat area (SOLID) or a face of a body (3DFACE).
@@ -264,9 +272,10 @@ impl<'a> Fields<'_, 'a> {
     }
 }
 
-/// Names are not case-sensitive.
+/// Names are not case-sensitive. Real ones have up to 255 characters, and very
+/// long ones would make every use of a block slow.
 fn key(name: &str) -> String {
-    name.trim().to_uppercase()
+    name.trim().chars().take(1000).collect::<String>().to_uppercase()
 }
 
 fn rgb(n: i64) -> [u8; 3] {
@@ -329,7 +338,7 @@ fn unsupported_name(kind: &str) -> &'static str {
     }
 }
 
-enum Parsed {
+pub enum Parsed {
     Entity(Kind),
     Nothing,
     Damaged,
@@ -357,16 +366,20 @@ pub fn read(data: &[u8], options: &LoadOptions, start: Instant) -> Result<Docume
         linetype_names: HashMap::new(),
         code_page: CodePage::new("", ""),
     };
-    let mut reader = Reader { tags: Tags::new(data), next: None, options, start, count: 0, stopped: None, buffer: vec![] };
+    let mut reader = Reader { tags: Tags::new(data), next: None, options, start, count: 0, stored: 0, stopped: None, buffer: vec![], embedded: vec![] };
     reader.advance();
     reader.file(&mut document);
     if let Some(Stop::Cancelled) = reader.stopped {
         return Err(crate::model::Error::Cancelled);
     }
+    document.resolve();
     document.out_of_time = reader.stopped.is_some();
     document.incomplete = reader.tags.damaged || !document.incomplete;
     Ok(document)
 }
+
+/// Enough for a line with millions of corners.
+const MAX_TAGS_PER_OBJECT: usize = 12_000_000;
 
 enum Stop {
     Cancelled,
@@ -379,8 +392,11 @@ struct Reader<'a, 'o> {
     options: &'o LoadOptions<'o>,
     start: Instant,
     count: usize,
+    stored: usize,
     stopped: Option<Stop>,
     buffer: Vec<Tag<'a>>,
+    /// The first tags of an object inside of the object.
+    embedded: Vec<Tag<'a>>,
 }
 
 impl<'a> Reader<'a, '_> {
@@ -396,6 +412,12 @@ impl<'a> Reader<'a, '_> {
         self.next = if self.stopped.is_some() { None } else { self.tags.next() };
     }
 
+    /// What was read so far is shown.
+    fn too_much(&mut self) {
+        self.stopped.get_or_insert(Stop::Time);
+        self.next = None;
+    }
+
     fn at(&self, name: &str) -> bool {
         self.next.is_some_and(|t| t.is(0, name))
     }
@@ -404,6 +426,11 @@ impl<'a> Reader<'a, '_> {
     fn object(&mut self) -> &'a [u8] {
         let name = self.next.map_or(&b""[..], |t| t.bytes().trim_ascii());
         self.buffer.clear();
+        self.embedded.clear();
+        self.stored += 1;
+        if self.stored > self.options.max_pieces {
+            self.too_much(); // more can't be shown anyway
+        }
         let (mut in_group, mut embedded) = (false, false);
         loop {
             self.advance();
@@ -413,8 +440,14 @@ impl<'a> Reader<'a, '_> {
             }
             // Further data of the same codes, which would look like the object's own.
             embedded |= t.code == 101;
+            if embedded && t.code != 101 && self.embedded.len() < 1000 {
+                self.embedded.push(t);
+            }
             if !in_group && !embedded && t.code < 1000 && t.code != 102 {
                 self.buffer.push(t);
+                if self.buffer.len() > MAX_TAGS_PER_OBJECT {
+                    self.too_much();
+                }
             }
         }
     }
@@ -423,7 +456,8 @@ impl<'a> Reader<'a, '_> {
         while let Some(t) = self.next {
             if t.is(0, "SECTION") {
                 self.advance();
-                let name = self.next.filter(|t| t.code == 2).map_or(&b""[..], |t| t.bytes().trim_ascii()).to_ascii_uppercase();
+                let Some(name) = self.next.filter(|t| t.code == 2) else { continue };
+                let name = name.bytes().trim_ascii().to_ascii_uppercase();
                 match &name[..] {
                     b"HEADER" => self.header(d),
                     b"TABLES" => self.tables(d),
@@ -607,6 +641,10 @@ impl<'a> Reader<'a, '_> {
             _ => simple(&name, &f, d),
         };
         self.buffer = tags;
+        let mut parsed = parsed;
+        if let Parsed::Entity(Kind::MText(text)) = &mut parsed {
+            columns(&self.embedded, text);
+        }
         match parsed {
             _ if hidden => (None, paper),
             Parsed::Entity(kind) => {
@@ -627,6 +665,33 @@ impl<'a> Reader<'a, '_> {
 }
 
 impl Document {
+    /// Finds the pictures of dimensions and tables, now that all blocks are known.
+    fn resolve(&mut self) {
+        let known: HashMap<String, bool> = self.blocks.iter().map(|(name, b)| (name.clone(), !b.entities.is_empty())).collect();
+        let (damaged, unsupported) = (&mut self.damaged_objects, &mut self.unsupported);
+        let lists = self.blocks.values_mut().map(|b| &mut b.entities).chain([&mut self.model_space, &mut self.paper_space]);
+        for list in lists {
+            list.retain_mut(|e| {
+                let Kind::Unresolved(u) = &mut e.kind else { return true };
+                let (block, at, otherwise, name) = std::mem::replace(&mut **u, (String::new(), [0.0; 3], Parsed::Nothing, ""));
+                if known.get(&block) == Some(&true) {
+                    e.kind = Kind::Picture(Box::new((block, at)));
+                    return true;
+                }
+                match otherwise {
+                    Parsed::Entity(kind) => {
+                        e.kind = kind;
+                        return true;
+                    }
+                    Parsed::Damaged => *damaged += 1,
+                    Parsed::Unsupported if name == "table" && known.contains_key(&block) => {} // it is empty
+                    Parsed::Unsupported => *unsupported.entry(name).or_default() += 1,
+                    Parsed::Nothing => {}
+                }
+                false
+            });
+        }
+    }
     fn layer(&mut self, name: &str) -> u32 {
         let name = if name.is_empty() { "0" } else { name };
         if let Some(&i) = self.layer_names.get(name) {
@@ -689,20 +754,9 @@ fn simple(name: &str, f: &Fields, d: &Document) -> Parsed {
         "3DFACE" => face(f, false),
         "MESH" => mesh(f),
         "DIMENSION" | "ARC_DIMENSION" | "LARGE_RADIAL_DIMENSION" => {
-            let block = f.name(2);
-            if d.blocks.get(&block).is_some_and(|b| !b.entities.is_empty()) {
-                Some(Kind::Picture(Box::new((block, [0.0; 3]))))
-            } else {
-                return plain_dimension(f);
-            }
+            Some(Kind::Unresolved(Box::new((f.name(2), [0.0; 3], plain_dimension(f), "dimension"))))
         }
-        "ACAD_TABLE" => {
-            let block = f.name(2);
-            if !d.blocks.contains_key(&block) {
-                return Parsed::Unsupported;
-            }
-            f.point(10).map(|p| Kind::Picture(Box::new((block, p))))
-        }
+        "ACAD_TABLE" => f.point(10).map(|p| Kind::Unresolved(Box::new((f.name(2), p, Parsed::Unsupported, "table")))),
         "LEADER" => leader(f),
         "MULTILEADER" | "MLEADER" => multileader(f),
         "MLINE" => mline(f),
@@ -893,7 +947,26 @@ fn mtext(f: &Fields) -> Option<Kind> {
         attachment: f.integer(71, 1),
         line_spacing: f.number(44, 1.0)?.clamp(0.25, 4.0),
         style: style_of(f),
+        columns: None,
     })))
+}
+
+/// From the object inside of MTEXT that files since 2018 have.
+fn columns(tags: &[Tag], text: &mut MText) {
+    let f = Fields { tags, code_page: CodePage::new("", "") };
+    let number = |code: i32| f.number(code, 0.0).unwrap_or(0.0).max(0.0);
+    let kind = f.integer(71, 0);
+    if !(1..=2).contains(&kind) || number(44) <= 0.0 {
+        return;
+    }
+    let mut heights = f.numbers(46).unwrap_or_default();
+    if heights.iter().all(|h| *h <= 0.0) {
+        heights = vec![number(41)];
+    }
+    text.width = number(44);
+    // 0: as many as needed.
+    let count = usize::try_from(f.integer(72, 0)).ok().filter(|n| *n > 0).unwrap_or(1000).min(1000);
+    text.columns = Some(Columns { count, gutter: number(45), heights });
 }
 
 fn tolerance(f: &Fields, d: &Document) -> Option<Kind> {
@@ -908,6 +981,7 @@ fn tolerance(f: &Fields, d: &Document) -> Option<Kind> {
         attachment: 4,
         line_spacing: 1.0,
         style: "STANDARD".into(),
+        columns: None,
     })))
 }
 
@@ -965,6 +1039,7 @@ fn multileader(f: &Fields) -> Option<Kind> {
         attachment: 1,
         line_spacing: 1.0,
         style: "STANDARD".into(),
+        columns: None,
     };
     // The end of the horizontal piece, and the lines that lead there.
     let (mut landing, mut dogleg, mut length) = (None, [0.0; 3], 0.0);
@@ -1093,17 +1168,23 @@ fn hatch(f: &Fields) -> Option<Kind> {
             edges.push(Edge::Polyline(vertices, closed));
         } else {
             tags.next_if(|t| t.code == 93);
+            let mut other_angles = vec![];
             while let Some(kind) = tags.next_if(|t| t.code == 72) {
                 let mut own = vec![];
                 // The fit data of a spline also starts with 97; it is not needed.
                 while let Some(t) = tags.next_if(|t| t.code != 72 && t.code != 92 && t.code != 97 && t.code != 75) {
                     own.push(*t);
                 }
-                edges.extend(edge(kind.integer()?, &Fields { tags: &own, code_page: f.code_page }));
+                let own = Fields { tags: &own, code_page: f.code_page };
+                if let Some((edge, other)) = edge(kind.integer()?, &own) {
+                    other_angles.extend(other.map(|o| (edges.len(), o)));
+                    edges.push(edge);
+                }
                 if kind.integer() == Some(4) {
                     while tags.next_if(|t| matches!(t.code, 97 | 11 | 21 | 12 | 22 | 13 | 23)).is_some() {}
                 }
             }
+            connect(&mut edges, other_angles);
         }
         // The objects that the boundary came from.
         while tags.next_if(|t| t.code == 97 || t.code == 330).is_some() {}
@@ -1112,6 +1193,7 @@ fn hatch(f: &Fields) -> Option<Kind> {
     let mut colors = 0;
     for t in tags {
         match t.code {
+            75 => h.style = t.integer().unwrap_or(0),
             53 => h.pattern.push(PatternLine { angle: t.number()?, ..PatternLine::default() }),
             43 | 44 | 45 | 46 | 49 => {
                 let Some(p) = h.pattern.last_mut() else { continue };
@@ -1139,7 +1221,8 @@ fn hatch(f: &Fields) -> Option<Kind> {
     Some(Kind::Hatch(Box::new(h)))
 }
 
-fn edge(kind: i64, f: &Fields) -> Option<Edge> {
+/// An arc of an ellipse also gets the angles of its other possible meaning.
+fn edge(kind: i64, f: &Fields) -> Option<(Edge, Option<(f64, f64)>)> {
     let flat = |code: i32| f.point(code).map(|p| [p[0], p[1]]);
     // Clockwise edges have their angles measured the other way round.
     let angles = |to_radians: f64| -> Option<(f64, f64)> {
@@ -1148,7 +1231,8 @@ fn edge(kind: i64, f: &Fields) -> Option<Edge> {
         Some(if f.integer(73, 1) == 0 { (-a, -b) } else { (a, b) })
     };
     let degrees = std::f64::consts::PI / 180.0;
-    match kind {
+    let mut other = None;
+    let edge = match kind {
         1 => Some(Edge::Line(flat(10)?, flat(11)?)),
         2 => {
             let r = f.number(40, 0.0)?;
@@ -1157,7 +1241,16 @@ fn edge(kind: i64, f: &Fields) -> Option<Edge> {
         }
         3 => {
             let (axis, ratio) = (flat(11)?, f.number(40, 1.0)?);
-            let (a, b) = angles(degrees)?;
+            let (mut a, mut b) = angles(degrees)?;
+            if ratio > 0.0 && (b - a).abs() < std::f64::consts::TAU - 1e-6 {
+                // True angles in the drawing, and not the parameter of the curve.
+                other = Some((a, b));
+                let parameter = |a: f64| (a.sin() / ratio).atan2(a.cos());
+                let sweep = crate::geom::after(parameter(a) * (b - a).signum(), parameter(b) * (b - a).signum()) - parameter(a) * (b - a).signum();
+                let sign = (b - a).signum();
+                a = parameter(a);
+                b = a + sweep * sign;
+            }
             Some(Edge::Arc(flat(10)?, axis, [-axis[1] * ratio, axis[0] * ratio], a, b))
         }
         4 => Some(Edge::Spline {
@@ -1167,5 +1260,32 @@ fn edge(kind: i64, f: &Fields) -> Option<Edge> {
             weights: f.numbers(42)?,
         }),
         _ => None,
+    };
+    edge.map(|e| (e, other))
+}
+
+/// Some programs write the parameter of the curve instead of the angle. Takes
+/// what fits to the edges before and after.
+fn connect(edges: &mut [Edge], other_angles: Vec<(usize, (f64, f64))>) {
+    let ends = |e: &Edge| -> Option<[[f64; 2]; 2]> {
+        match e {
+            Edge::Line(a, b) => Some([*a, *b]),
+            Edge::Arc(c, x, y, a, b) => Some([a, b].map(|t| [0, 1].map(|k| c[k] + x[k] * t.cos() + y[k] * t.sin()))),
+            Edge::Spline { points, .. } => Some([points.first()?, points.last()?].map(|p| [p[0], p[1]])),
+            Edge::Polyline(..) => None,
+        }
+    };
+    let n = edges.len();
+    for (i, (a, b)) in other_angles {
+        let Edge::Arc(c, x, y, ..) = edges[i] else { continue };
+        let changed = Edge::Arc(c, x, y, a, b);
+        let near: Vec<[f64; 2]> = [(i + n - 1) % n, (i + 1) % n].iter().filter(|j| **j != i).filter_map(|j| ends(&edges[*j])).flatten().collect();
+        let gap = |e: &Edge| -> f64 {
+            let to = |p: [f64; 2]| near.iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
+            ends(e).map_or(f64::INFINITY, |[p, q]| to(p) + to(q))
+        };
+        if gap(&changed) < gap(&edges[i]) * 0.5 {
+            edges[i] = changed;
+        }
     }
 }

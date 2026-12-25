@@ -3,8 +3,11 @@
 use crate::camera::Camera;
 use crate::color;
 use crate::model::{Model, DOT};
+use std::time::{Duration, Instant};
 
 const MAX_SIZE: u32 = 2048;
+/// After this time, the picture stays as it is.
+const MAX_TIME: Duration = Duration::from_secs(6);
 
 struct Canvas {
     width: usize,
@@ -12,12 +15,25 @@ struct Canvas {
     color: Vec<[u8; 3]>,
     /// Empty for flat drawings, where the order decides.
     depth: Vec<f32>,
+    /// Pixels since the clock was last looked at.
+    work: usize,
+    start: Instant,
+    late: bool,
 }
 
 /// x and y in pixels, and the depth toward the viewer.
 type Point = [f64; 3];
 
 impl Canvas {
+    fn is_late(&mut self, pixels: usize) -> bool {
+        self.work += pixels;
+        if self.work > 5_000_000 {
+            self.work = 0;
+            self.late |= self.start.elapsed() > MAX_TIME;
+        }
+        self.late
+    }
+
     fn dot(&mut self, x: usize, y: usize, z: f64, color: [u8; 3]) {
         let i = y * self.width + x;
         if let Some(depth) = self.depth.get_mut(i) {
@@ -41,6 +57,9 @@ impl Canvas {
             lo..hi.min(size)
         };
         let columns = range(0, self.width);
+        if self.is_late(columns.len() * range(1, self.height).len() + 50) {
+            return;
+        }
         for y in range(1, self.height) {
             let py = y as f64 + 0.5;
             // The part of the row inside of all three sides.
@@ -86,6 +105,9 @@ impl Canvas {
         }
         let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()) * (to - from)).ceil().clamp(1.0, 20_000.0);
         let half = width / 2.0;
+        if self.is_late(steps as usize * (width * width).ceil() as usize + 50) {
+            return;
+        }
         for s in 0..=steps as usize {
             let t = from + (to - from) * s as f64 / steps;
             let [x, y, z] = [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t);
@@ -107,7 +129,7 @@ pub fn render(model: &Model, width: u32, height: u32, dark: bool) -> Vec<u8> {
     let (w, h) = (out_width * scale, out_height * scale);
     let background = if dark { color::DARK_BACKGROUND } else { color::LIGHT_BACKGROUND };
     let depth = if model.is_3d { vec![f32::NEG_INFINITY; w * h] } else { vec![] };
-    let mut canvas = Canvas { width: w, height: h, color: vec![background; w * h], depth };
+    let mut canvas = Canvas { width: w, height: h, color: vec![background; w * h], depth, work: 0, start: Instant::now(), late: false };
     let palette: Vec<[u8; 3]> = model.palette.iter().map(|p| color::shown(*p, dark)).collect();
     let paint = |c: u32| palette.get((c & 0xFFFF) as usize).copied().unwrap_or([128; 3]);
 

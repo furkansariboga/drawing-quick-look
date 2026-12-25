@@ -75,11 +75,13 @@ struct Line {
     width: f64,
     height: f64,
     align: Option<char>,
+    /// Belongs into the next column.
+    next_column: bool,
 }
 
 impl Line {
     fn new(align: Option<char>) -> Line {
-        Line { glyphs: vec![], rules: vec![], width: 0.0, height: 0.0, align }
+        Line { glyphs: vec![], rules: vec![], width: 0.0, height: 0.0, align, next_column: false }
     }
     fn place(&mut self, glyphs: &mut Glyphs, c: char, f: &Format, height: f64, x: f64, y: f64) -> f64 {
         let glyph = glyphs.get(c, f.font);
@@ -108,13 +110,23 @@ impl Line {
     }
 }
 
-pub struct Paragraphs {
+pub struct Paragraphs<'a> {
     pub height: f64,
     /// 0: lines are never wrapped.
     pub width: f64,
     /// 1 to 9, or 0: starts on the base line
     pub attachment: i64,
     pub spacing: f64,
+    pub columns: Option<&'a Columns>,
+}
+
+/// Places the lines of a long text next to each other.
+#[derive(Clone, Debug, Default)]
+pub struct Columns {
+    pub count: usize,
+    pub gutter: f64,
+    /// Of each column. The last one also holds for those after it.
+    pub heights: Vec<f64>,
 }
 
 pub fn lay_out(items: &[Item], glyphs: &mut Glyphs, p: &Paragraphs) -> Laid {
@@ -125,9 +137,9 @@ pub fn lay_out(items: &[Item], glyphs: &mut Glyphs, p: &Paragraphs) -> Laid {
     for item in items {
         let Some(line) = lines.last_mut() else { break };
         match item {
-            Item::Break => {
-                let align = line.align;
-                lines.push(Line::new(align));
+            Item::Break | Item::NextColumn => {
+                let next = Line { next_column: matches!(item, Item::NextColumn), ..Line::new(line.align) };
+                lines.push(next);
                 word = 0.0;
                 continue;
             }
@@ -180,13 +192,28 @@ pub fn lay_out(items: &[Item], glyphs: &mut Glyphs, p: &Paragraphs) -> Laid {
     let widest = lines.iter().map(|l| l.width).fold(0.0, f64::max);
     let box_width = if p.width > 0.0 { p.width } else { widest };
     let column = if p.attachment == 0 { 0 } else { (p.attachment - 1).rem_euclid(3) };
-    let left = -box_width * column as f64 / 2.0;
+    let columns = p.columns.filter(|c| c.count > 1 && p.width > 0.0 && p.attachment != 0);
+    let all = columns.map_or(box_width, |c| c.count as f64 * (box_width + c.gutter) - c.gutter);
+    let mut left = -all * column as f64 / 2.0;
     let mut y = 0.0;
+    let (mut place, mut lowest) = (0, 0.0f64); // the column, and the end of the longest one
     let mut result = Laid { width: widest, ..Laid::default() };
     for (i, line) in lines.iter_mut().enumerate() {
         let height = if line.height > 0.0 { line.height } else { p.height };
         if p.attachment != 0 {
-            y -= if i == 0 { height } else { height * p.spacing * 5.0 / 3.0 };
+            let step = height * p.spacing * 5.0 / 3.0;
+            let is_full = |c: &&Columns| {
+                let room = c.heights.get(place).or(c.heights.last()).copied().unwrap_or(0.0);
+                line.next_column || (room > 0.0 && y < 0.0 && step - y > room + height * 0.5)
+            };
+            if columns.filter(is_full).is_some_and(|c| place + 1 < c.count) {
+                place += 1;
+                left += box_width + columns.map_or(0.0, |c| c.gutter);
+                y = -height;
+            } else {
+                y -= if i == 0 { height } else { step };
+            }
+            lowest = lowest.min(y);
         }
         let share = match line.align {
             Some('l' | 'j' | 'd') => 0.0,
@@ -206,8 +233,8 @@ pub fn lay_out(items: &[Item], glyphs: &mut Glyphs, p: &Paragraphs) -> Laid {
         result.rules.append(&mut line.rules);
     }
     let raise = match p.attachment {
-        4..=6 => -y / 2.0,
-        7..=9 => -y,
+        4..=6 => -lowest / 2.0,
+        7..=9 => -lowest,
         _ => 0.0,
     };
     for g in &mut result.glyphs {
@@ -229,7 +256,7 @@ mod tests {
         let font = |c: char, _: Font| Some(Outline { advance: 1.0, contours: if c == ' ' { vec![] } else { vec![vec![[0.0, 0.0], [0.5, 0.0], [0.5, 1.0]]] } });
         let mut glyphs = Glyphs::new(&font);
         let items = text::formatted(content, Format::new(Font::named("txt")), 1.0);
-        lay_out(&items, &mut glyphs, &Paragraphs { height: 1.0, width, attachment, spacing: 1.0 })
+        lay_out(&items, &mut glyphs, &Paragraphs { height: 1.0, width, attachment, spacing: 1.0, columns: None })
     }
 
     #[test]
@@ -239,6 +266,22 @@ mod tests {
         assert_eq!(starts.len(), 3);
         assert_eq!(starts[0], [0.0, -1.0]);
         assert!((starts[1][1] + 1.0 + 5.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn columns() {
+        let font = |_: char, _: Font| Some(Outline { advance: 1.0, contours: vec![] });
+        let start = |content: &str, attachment: i64| -> Vec<Point> {
+            let items = text::formatted(content, Format::new(Font::named("txt")), 1.0);
+            let columns = Columns { count: 3, gutter: 1.0, heights: vec![3.0] };
+            let l = lay_out(&items, &mut Glyphs::new(&font), &Paragraphs { height: 1.0, width: 5.0, attachment, spacing: 1.0, columns: Some(&columns) });
+            l.glyphs.iter().map(|g| g.at.map(|c| (c * 100.0).round() / 100.0)).collect()
+        };
+        assert_eq!(start("a\\Pb\\Pc\\Pd\\Pe\\Pf", 1), [[0.0, -1.0], [0.0, -2.67], [6.0, -1.0], [6.0, -2.67], [12.0, -1.0], [12.0, -2.67]]);
+        assert_eq!(start("a\\Nb", 1), [[0.0, -1.0], [6.0, -1.0]]);
+        assert_eq!(start("a", 3), [[-13.0, -1.0]]); // on the right of the first column
+        // The last column takes what doesn't fit.
+        assert_eq!(start("a\\Nb\\Nc\\Pd\\Pe", 1)[4], [12.0, -4.33]);
     }
 
     #[test]

@@ -283,3 +283,78 @@ fn a_picture_with_depth() {
     let m = draw(&format!("{face}0=LINE;62=5;10=1;20=1;30=1;11=8;21=8;31=1")).unwrap();
     assert!(raster::render(&m, 100, 100, true).chunks(4).any(blue));
 }
+
+#[test]
+fn a_picture_that_comes_after_its_dimension() {
+    let b = block("PART", "0=LINE;8=0;10=0;20=0;11=10;21=0;0=DIMENSION;8=0;2=*D1;70=4;10=0;20=0;0=ACAD_TABLE;8=0;2=*T1;10=20;20=1")
+        + &block("*D1", "0=LINE;8=0;10=0;20=0;11=0;21=8")
+        + &block("*T1", "0=LINE;8=0;10=0;20=0;11=5;21=0");
+    let m = draw_with(&b, &[], "0=INSERT;8=0;2=PART;10=0;20=0").unwrap();
+    assert_eq!((m.segments.len(), m.size, &m.note[..]), (3, [25.0, 8.0, 0.0], ""));
+    let m = draw("0=POINT;10=0;20=0;0=DIMENSION;2=*D7;70=4;10=0;20=0;0=ACAD_TABLE;2=*T7;10=0;20=0").unwrap();
+    assert_eq!(m.note, "Not shown: 1 × dimension, 1 × table.");
+}
+
+#[test]
+fn a_hatch_with_a_piece_of_an_ellipse() {
+    // From 0 to 30 degrees, as an angle and as the parameter of the curve.
+    let hatch = |x: f64, y: f64, direction: i32| {
+        format!("0=HATCH;30=0;70=1;91=1;92=1;93=3;72=3;10=0;20=0;11=10;21=0;40=0.2;50=0;51=30;73={direction};72=1;10={x};20={y};11=0;21=0;72=1;10=0;20=0;11=10;21=0;97=0;75=0")
+    };
+    let sector = |parameter: f64| 10.0 * 2.0 * parameter / 2.0;
+    let angle = PI / 6.0;
+    let same = (angle.sin() / 0.2).atan2(angle.cos());
+    for (direction, sign) in [(1, 1.0), (0, -1.0)] {
+        for parameter in [same, angle] {
+            let m = draw(&hatch(10.0 * parameter.cos(), 2.0 * parameter.sin() * sign, direction)).unwrap();
+            near(area(&m, 0..m.fill_count), sector(parameter), 1e-2);
+        }
+    }
+}
+
+#[test]
+fn styles_of_hatches_with_islands() {
+    let square = |s: i32| format!("92=3;72=0;73=1;93=4;10=-{s};20=-{s};10={s};20=-{s};10={s};20={s};10=-{s};20={s};97=0;");
+    for (style, expected) in [(0, 400.0 - 196.0 + 64.0), (1, 400.0 - 196.0), (2, 400.0)] {
+        let m = draw(&format!("0=HATCH;30=0;70=1;91=3;{}{}{}75={style};76=1", square(10), square(7), square(4))).unwrap();
+        near(area(&m, 0..m.fill_count), expected, 1e-2);
+    }
+}
+
+#[test]
+fn a_wide_line_is_visible_from_far_away() {
+    let m = draw("0=LWPOLYLINE;90=4;70=1;43=0.001;10=0;20=0;10=100;20=0;10=100;20=100;10=0;20=100").unwrap();
+    near(length(&m), 400.0, 1e-3);
+}
+
+#[test]
+fn flat_faces_without_edges_are_areas() {
+    let m = draw("0=3DFACE;10=0;20=0;11=2;21=0;12=2;22=2;13=0;23=2;70=15").unwrap();
+    assert_eq!((m.face_count, m.fill_count), (0, 6));
+}
+
+#[test]
+fn a_spline_without_usable_knots() {
+    let points = "10=0;20=0;10=0;20=9;10=9;20=9;10=9;20=0;";
+    let open = draw(&format!("0=SPLINE;70=0;71=3;40=0;40=1;{points}")).unwrap();
+    let l = lines(&open);
+    assert_eq!((l[0][0], l[l.len() - 1][1]), ([0.0; 3], [9.0, 0.0, 0.0]));
+    let closed = draw(&format!("0=SPLINE;70=7;71=3;40=0;40=1;40=2;40=3;40=4;41=3;41=1;41=1;41=1;{points}")).unwrap();
+    let l = lines(&closed);
+    assert!((0..2).all(|k| (l[0][0][k] - l[l.len() - 1][1][k]).abs() < 1e-3) && closed.note.is_empty());
+}
+
+#[test]
+fn a_text_in_columns() {
+    let text = "0=MTEXT;10=0;20=0;40=1;41=5;71=1;1=a\\Pb\\Pc\\Pd;101=Embedded Object;70=1;10=1;20=0;40=5;41=3;42=11;43=3;71=2;72=2;44=5;45=1;73=0;74=0;46=3;46=3";
+    // Two lines in each column. A box starts at 0.05 and ends at 0.65.
+    let m = draw(text).unwrap();
+    near(m.size[0], 6.6, 1e-3);
+    near(m.size[1], 1.0 + 5.0 / 3.0, 1e-3);
+}
+
+#[test]
+fn an_empty_section_at_the_end() {
+    let m = fixtures::load(&file("0=SECTION;2=ENTITIES;0=POINT;10=0;20=0;0=ENDSEC;0=SECTION;0=EOF")).unwrap();
+    assert_eq!(m.note, "");
+}

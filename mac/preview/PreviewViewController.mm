@@ -8,7 +8,10 @@
 @interface PreviewViewController : NSViewController <QLPreviewingController>
 @end
 
-@implementation PreviewViewController
+@implementation PreviewViewController {
+    void (^_load)(void);  // starts to load the file
+    BOOL _isInterrupted;
+}
 
 - (void)loadView {
     self.view = [[DQLViewerView alloc] initWithFrame:NSMakeRect(0, 0, 900, 640)];
@@ -25,19 +28,30 @@
         if (pending) pending(nil);
         pending = nil;
     };
-    [(DQLViewerView *)self.view loadURL:url
-                             completion:^(NSError *error) {
-                                 // The view shows the message itself.
-                                 if (error) os_log_error(log, "The file can't be shown: %{public}@", error.localizedDescription);
-                                 else os_log(log, "Showing the drawing");
-                                 ready();
-                             }];
+    __weak DQLViewerView *weakView = (DQLViewerView *)self.view;
+    _load = ^{
+        [weakView loadURL:url
+               completion:^(NSError *error) {
+                   // The view shows the message itself.
+                   if (error) os_log_error(log, "The file can't be shown: %{public}@", error.localizedDescription);
+                   else os_log(log, "Showing the drawing");
+                   ready();
+               }];
+    };
+    _isInterrupted = NO;
+    _load();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 4 / 10), dispatch_get_main_queue(), ready);
+}
+
+- (void)viewWillAppear {
+    [super viewWillAppear];
+    if (_isInterrupted) _load();
+    _isInterrupted = NO;
 }
 
 - (void)viewDidDisappear {
     [super viewDidDisappear];
-    [(DQLViewerView *)self.view cancel];
+    if ([(DQLViewerView *)self.view cancel]) _isInterrupted = YES;
 }
 
 @end
